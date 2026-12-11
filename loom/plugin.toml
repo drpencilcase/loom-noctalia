@@ -1,0 +1,218 @@
+# Noctalia counterpart of Loom's DMS integration: the barbo/roon plugin's UI over loomd instead of a Roon extension.
+# Installed from this repo as a Noctalia plugin source (catalog.toml at the root), or by nix/package.nix, which also rewrites
+# lib/paths.luau with store paths of the helper scripts.
+
+id = "barbo/loom"
+name = "Loom"
+version = "1.1.0"
+plugin_api = 52
+author = "barbo"
+license = "MIT"
+tags = ["media", "music", "roon", "panel", "launcher", "desktop"]
+icon = "disc"
+description = "Roon zone control through Loom's loomd: now-playing widget, player panel with queue and zones, desktop card."
+dependencies = ["python3", "mkfifo", "setsid"]
+
+[[setting]]
+key = "preferred_zone"
+type = "string"
+label_key = "settings.preferred_zone.label"
+description_key = "settings.preferred_zone.description"
+default = ""
+
+# Panel: the Playing tab's seek bar. Spectrum draws Roon's waveform of the track (falls back to Flat while the Core has none).
+[[setting]]
+key = "seek_style"
+type = "select"
+label_key = "settings.seek_style.label"
+description_key = "settings.seek_style.description"
+default = "spectrum"
+options = [
+  { value = "spectrum", label_key = "settings.seek_style.spectrum" },
+  { value = "flat", label_key = "settings.seek_style.flat" },
+]
+
+# Panel: the tab bar's labels under the icons; off leaves the icons, with the names as tooltips.
+[[setting]]
+key = "tab_labels"
+type = "bool"
+label_key = "settings.tab_labels.label"
+description_key = "settings.tab_labels.description"
+default = true
+
+# loomd's own MPRIS player (media keys, playerctl, Noctalia's media widget). A loomd-wide setting the Loom apps share, so the default
+# leaves it alone; On / Off set it whenever the bridge connects.
+[[setting]]
+key = "mpris"
+type = "select"
+label_key = "settings.mpris.label"
+description_key = "settings.mpris.description"
+default = "keep"
+options = [
+  { value = "keep", label_key = "settings.mpris.keep" },
+  { value = "on", label_key = "settings.mpris.on" },
+  { value = "off", label_key = "settings.mpris.off" },
+]
+
+# Roon's play feedback ("1 track will play next", "Started Roon Radio") as a notification.
+[[setting]]
+key = "play_toasts"
+type = "bool"
+label_key = "settings.play_toasts.label"
+description_key = "settings.play_toasts.description"
+default = true
+
+[[setting]]
+key = "volume_step"
+type = "int"
+label_key = "settings.volume_step.label"
+default = 2
+min = 1
+max = 10
+
+# Owns loom-bridge.py; every other entry reads its plugin state and sends commands through the FIFO.
+[[service]]
+id = "bridge"
+entry = "service.luau"
+
+[[widget]]
+id = "nowplaying"
+entry = "widget.luau"
+
+  # Middle click toggles playback, as on the DMS pill, rather than opening the widget settings.
+  [widget.actions]
+  middle = "none"
+
+  # Text width, on the DMS pill's scale (the built-in media widget's): Small hides the text, then 120 / 180 / 240 px.
+  [[widget.setting]]
+  key = "pill_size"
+  type = "select"
+  label_key = "settings.pill_size.label"
+  description_key = "settings.pill_size.description"
+  default = "2"
+  options = [
+    { value = "0", label_key = "settings.pill_size.small" },
+    { value = "1", label_key = "settings.pill_size.medium" },
+    { value = "2", label_key = "settings.pill_size.large" },
+    { value = "3", label_key = "settings.pill_size.largest" },
+  ]
+
+  [[widget.setting]]
+  key = "pill_format"
+  type = "select"
+  label_key = "settings.pill_format.label"
+  default = "title-artist"
+  options = [
+    { value = "title-artist", label_key = "settings.pill_format.title_artist" },
+    { value = "artist-title", label_key = "settings.pill_format.artist_title" },
+    { value = "title", label_key = "settings.pill_format.title" },
+  ]
+
+  [[widget.setting]]
+  key = "pill_icon"
+  type = "select"
+  label_key = "settings.pill_icon.label"
+  description_key = "settings.pill_icon.description"
+  default = "logo"
+  options = [
+    { value = "none", label_key = "settings.pill_icon.none" },
+    { value = "note", label_key = "settings.pill_icon.note" },
+    { value = "logo", label_key = "settings.pill_icon.logo" },
+    { value = "roon", label_key = "settings.pill_icon.roon" },
+    { value = "roon_icon", label_key = "settings.pill_icon.roon_icon" },
+    { value = "art", label_key = "settings.pill_icon.art" },
+  ]
+
+  [[widget.setting]]
+  key = "click_action"
+  type = "select"
+  label_key = "settings.click_action.label"
+  description_key = "settings.click_action.description"
+  default = "panel"
+  options = [
+    { value = "panel", label_key = "settings.click_action.panel" },
+    { value = "loom", label_key = "settings.click_action.loom" },
+  ]
+
+  [[widget.setting]]
+  key = "scroll_action"
+  type = "select"
+  label_key = "settings.scroll_action.label"
+  description_key = "settings.scroll_action.description"
+  default = "volume"
+  options = [
+    { value = "volume", label_key = "settings.scroll_action.volume" },
+    { value = "track", label_key = "settings.scroll_action.track" },
+    { value = "none", label_key = "settings.scroll_action.none" },
+  ]
+
+  [[widget.setting]]
+  key = "scroll_text"
+  type = "bool"
+  label_key = "settings.scroll_text.label"
+  description_key = "settings.scroll_text.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_idle"
+  type = "bool"
+  label_key = "settings.show_idle.label"
+  description_key = "settings.show_idle.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_controls"
+  type = "bool"
+  label_key = "settings.show_controls.label"
+  default = true
+
+  # Per bar instance; the plugin-level volume_step stays the step for IPC volume up/down.
+  [[widget.setting]]
+  key = "scroll_volume_step"
+  type = "int"
+  label_key = "settings.scroll_volume_step.label"
+  description_key = "settings.scroll_volume_step.description"
+  default = 2
+  min = 1
+  max = 10
+
+[[panel]]
+id = "player"
+entry = "panel.luau"
+width = 460
+height = 660
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[launcher_provider]]
+id = "search"
+entry = "launcher.luau"
+prefix = "loom"
+glyph = "disc"
+debounce_ms = 300
+include_in_global_search = false
+
+[[desktop_widget]]
+id = "card"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key = "bg_opacity"
+  type = "int"
+  label_key = "settings.bg_opacity.label"
+  description_key = "settings.bg_opacity.description"
+  default = 75
+  min = 0
+  max = 100
+  step = 5
+
+  [[desktop_widget.setting]]
+  key = "art_only"
+  type = "bool"
+  label_key = "settings.art_only.label"
+  default = false
+
+[[shortcut]]
+id = "playpause"
+entry = "shortcut.luau"

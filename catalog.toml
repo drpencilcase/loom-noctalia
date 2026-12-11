@@ -1,0 +1,14 @@
+# Noctalia plugin catalog for this repo as a plugin source (`noctalia msg plugins source add loom git <url>`): one [[plugin]] row
+# per plugin directory, mirroring its plugin.toml. Keep version and plugin_api in step with loom/plugin.toml.
+
+[[plugin]]
+id = "barbo/loom"
+name = "Loom"
+version = "1.1.0"
+author = "barbo"
+license = "MIT"
+icon = "disc"
+description = "Roon zone control through Loom's loomd: now-playing widget, player panel with queue and zones, desktop card."
+deprecated = false
+plugin_api = 52
+tags = ["media", "music", "roon", "panel", "launcher", "desktop"]

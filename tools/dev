@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Edit-run-look loop for the plugin without a Nix rebuild.
+#
+#   tools/dev on      replace the installed plugin link with a writable copy of this checkout, then restart the plugin
+#   tools/dev [sync]  copy loom/ again and restart the plugin (after each edit)
+#   tools/dev off     put the home-manager link back and restart the plugin
+#   tools/dev status
+#
+# The copy is loom/ as committed, so it runs the way a non-Nix install does: the default lib/paths.luau starts bin/bridge.sh, which
+# runs the copy's bridge/loom-bridge.py with python3 from PATH. Bridge edits are picked up by a sync like the Luau.
+# Run `tools/dev off` before a home-manager / nh os switch or test: activation refuses to replace a real directory with its link.
+set -euo pipefail
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+link=${XDG_DATA_HOME:-$HOME/.local/share}/noctalia/plugins/loom
+state=${XDG_STATE_HOME:-$HOME/.local/state}/loom-noctalia-dev
+id=barbo/loom
+
+die() { echo "dev: $*" >&2; exit 1; }
+
+restart() {
+  noctalia msg plugins disable "$id" >/dev/null
+  sleep 1
+  noctalia msg plugins enable "$id" >/dev/null
+  echo "dev: restarted $id"
+}
+
+is_on() { [ -d "$link" ] && [ ! -L "$link" ] && [ -f "$state/installed" ]; }
+
+sync() {
+  is_on || die "dev mode is off; run: tools/dev on"
+  # A switch run while dev mode was on leaves the copy as loom.hm-bak, and Noctalia loads that one over this copy (same plugin id).
+  for bak in "$link".hm-bak*; do
+    [ -e "$bak" ] && die "$bak shadows the dev copy (a home-manager backup); remove it and run tools/dev again"
+  done
+  rsync -a --delete --chmod=u+w "$repo/loom/" "$link/"
+  restart
+}
+
+case "${1:-sync}" in
+  on)
+    if is_on; then
+      echo "dev: already on"
+    else
+      [ -L "$link" ] || die "$link is not the home-manager link; nothing to replace"
+      mkdir -p "$state"
+      readlink "$link" >"$state/link"
+      readlink -f "$link" >"$state/installed"
+      rm "$link"
+      mkdir "$link"
+      echo "dev: on (installed copy: $(cat "$state/installed")); run tools/dev off before switching the system"
+    fi
+    sync
+    ;;
+  sync)
+    sync
+    ;;
+  off)
+    is_on || die "dev mode is off"
+    rm -rf "$link"
+    ln -s "$(cat "$state/link")" "$link"
+    rm -f "$state/link" "$state/installed"
+    echo "dev: off, $link -> $(readlink "$link")"
+    restart
+    ;;
+  status)
+    if is_on; then
+      echo "on: $link is a copy of $repo/loom (installed: $(cat "$state/installed"))"
+    else
+      echo "off: $link -> $(readlink "$link" 2>/dev/null || echo '?')"
+    fi
+    pgrep -af '[l]oom-bridge\.py' | sed 's/^/bridge: /' || echo "bridge: not running"
+    ;;
+  *)
+    die "usage: tools/dev [on|sync|off|status]"
+    ;;
+esac
